@@ -2531,6 +2531,7 @@ kk_draw(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
     * So we can use the chained stages there. */
    kk_cmd_barrier_chain_clear_stage(cmd, MTL_STAGE_VERTEX);
 
+   void *draw_batch = mtl_draw_batch_begin();
    for (uint32_t i = 0; i < data->draw_count; i++) {
       struct kk_draw_data draw_data = build_draw_data(cmd, data, i);
 
@@ -2557,6 +2558,7 @@ kk_draw(struct kk_cmd_buffer *cmd, struct kk_draw_command *data)
 
       kk_dispatch_draw(cmd, draw_data);
    }
+   mtl_draw_batch_end(draw_batch);
 }
 
 VKAPI_ATTR void VKAPI_CALL
