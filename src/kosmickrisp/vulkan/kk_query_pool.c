@@ -20,6 +20,7 @@
 #include "kk_query_table.h"
 
 #include "kosmickrisp/bridge/mtl_bridge.h"
+#include "kosmickrisp/bridge/vk_to_mtl_map.h"
 
 struct kk_query_report {
    uint64_t value;
@@ -440,10 +441,13 @@ kk_CmdWriteTimestamp2(VkCommandBuffer commandBuffer,
    enum mtl_render_stages mtl_stage =
       kk_pipeline_stages_to_mtl_render_stage(stage);
 
+   enum mtl_stages after = vk_pipeline_stages_to_mtl_stages(
+      stage, true, dev->vk.enabled_features.conditionalRendering);
    if (cmd->metal.render) {
       mtl_render_write_timestamp(cmd->metal.render, mtl_stage, pool->ts.heap,
                                  query);
    } else {
+      kk_cmd_barrier(cmd, after, MTL_STAGE_DISPATCH);
       /* compute encoder active or nothing active. If the latter, the write will
        * create a new compute encoder.  The timestamp write needs compute work
        * in the encoder to trigger it.  Rewrite the low half of the sentinel the
@@ -473,6 +477,9 @@ kk_CmdWriteTimestamp2(VkCommandBuffer commandBuffer,
       cs_end(cmd);
       kk_cmd_buffer_dirty_all_gfx(cmd);
       cmd->state.gfx.need_to_start_render_pass = true;
+   } else if (after & MTL_STAGES_ALL_RENDER_ENCODER) {
+      /* Resolve this graphics sample before subsequent blits enter the encoder. */
+      cs_end(cmd);
    }
 }
 

@@ -39,6 +39,9 @@ if command -v glslc >/dev/null 2>&1; then
     "$root/build-kosmickrisp/tests/draw_indirect_count" \
         "$root/build-kosmickrisp/tests/draw_indirect_count.vert.spv" \
         "$root/build-kosmickrisp/tests/draw_indirect_count.frag.spv"
+    KK_TEST_TIMESTAMP_AFTER_RENDER=1 "$root/build-kosmickrisp/tests/draw_indirect_count" \
+        "$root/build-kosmickrisp/tests/draw_indirect_count.vert.spv" \
+        "$root/build-kosmickrisp/tests/draw_indirect_count.frag.spv"
 else
     echo "skipping draw_indirect_count: glslc not found" >&2
 fi

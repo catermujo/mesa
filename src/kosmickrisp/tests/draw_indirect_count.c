@@ -126,6 +126,7 @@ int main(int argc, char **argv)
    /* Optional: repeat each pass N times (best times are printed) and run only
     * "plain" or "indexed", for profiling. */
    assert(argc >= 3 && argc <= 5);
+   const int timestamp_after_render = getenv("KK_TEST_TIMESTAMP_AFTER_RENDER") != NULL;
    unsigned repeat = argc >= 4 ? (unsigned)atoi(argv[3]) : 1u;
    const char *only = argc >= 5 ? argv[4] : NULL;
    assert(repeat >= 1);
@@ -422,9 +423,13 @@ int main(int argc, char **argv)
                vkCmdDrawIndirect(cmd, draws.buffer, 0, dc->max_draws,
                                  sizeof(VkDrawIndirectCommand));
             }
-            vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
-                                queries, 1);
+            if (!timestamp_after_render)
+               vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                                   queries, 1);
             vkCmdEndRenderPass(cmd);
+            if (timestamp_after_render)
+               vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                                   queries, 1);
             VkBufferImageCopy copy = {
                .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                .imageExtent = {WIDTH, HEIGHT, 1}};
@@ -453,6 +458,7 @@ int main(int argc, char **argv)
             uint64_t ticks[2];
             V(vkGetQueryPoolResults(device, queries, 0, 2, sizeof(ticks), ticks,
                                     8, VK_QUERY_RESULT_64_BIT));
+            assert(ticks[1] > ticks[0]);
             double gpu_ms = (double)(ticks[1] - ticks[0]) *
                             props.limits.timestampPeriod / 1e6;
             best_gpu_ms = gpu_ms < best_gpu_ms ? gpu_ms : best_gpu_ms;
