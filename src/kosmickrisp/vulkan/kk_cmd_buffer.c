@@ -120,6 +120,8 @@ kk_destroy_cmd_buffer(struct vk_command_buffer *vk_cmd_buffer)
    cmd->metal.cmd_buf = NULL;
 
    mtl_release(cmd->argument_table);
+   if (cmd->graphics_timestamp.fence)
+      mtl_release(cmd->graphics_timestamp.fence);
 
    vk_command_buffer_finish(&cmd->vk);
    struct kk_device *dev = kk_cmd_buffer_device(cmd);
@@ -202,6 +204,8 @@ kk_reset_cmd_buffer_internal(struct kk_cmd_buffer *cmd)
 
    memset(&cmd->state, 0, sizeof(cmd->state));
    cmd->uses_heap = false;
+   cmd->graphics_timestamp.enabled = false;
+   cmd->graphics_timestamp.signaled = false;
 
    cmd->barrier.pending.after = 0u;
    cmd->barrier.pending.before = 0u;
@@ -571,6 +575,11 @@ cs_end(struct kk_cmd_buffer *cmd)
 
    /* Render first as it may open a compute encoder for post render writes. */
    if (cmd->metal.render) {
+      if (cmd->graphics_timestamp.enabled) {
+         mtl_update_fence(cmd->metal.render, cmd->graphics_timestamp.fence,
+                          MTL_STAGE_VERTEX | MTL_STAGE_FRAGMENT);
+         cmd->graphics_timestamp.signaled = true;
+      }
       end_encoder(cmd, cmd->metal.render);
       cmd->metal.render = NULL;
 

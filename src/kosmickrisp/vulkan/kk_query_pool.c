@@ -306,6 +306,21 @@ kk_query_stages(struct kk_query_pool *pool)
    return stages;
 }
 
+static bool
+kk_arm_graphics_timestamp_fence(struct kk_cmd_buffer *cmd)
+{
+   if (!cmd->graphics_timestamp.fence) {
+      struct kk_device *dev = kk_cmd_buffer_device(cmd);
+      cmd->graphics_timestamp.fence = mtl_new_fence(dev->mtl_handle);
+      if (!cmd->graphics_timestamp.fence) {
+         vk_command_buffer_set_error(&cmd->vk, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+         return false;
+      }
+   }
+   cmd->graphics_timestamp.enabled = true;
+   return true;
+}
+
 VKAPI_ATTR void VKAPI_CALL
 kk_CmdResetQueryPool(VkCommandBuffer commandBuffer, VkQueryPool queryPool,
                      uint32_t firstQuery, uint32_t queryCount)
@@ -314,6 +329,10 @@ kk_CmdResetQueryPool(VkCommandBuffer commandBuffer, VkQueryPool queryPool,
    VK_FROM_HANDLE(kk_query_pool, pool, queryPool);
 
    assert(cmd->metal.render == NULL);
+
+   /* Arm before rendering so a timestamp after EndRendering can wait on it. */
+   if (kk_pool_is_ts(pool) && pool->ts.heap && !kk_arm_graphics_timestamp_fence(cmd))
+      return;
 
    /* A prior timestamp write may have a resolve still pending. Land it before
     * the reset zeroes the pool BO, otherwise the deferred resolve would clobber
@@ -437,6 +456,8 @@ kk_CmdWriteTimestamp2(VkCommandBuffer commandBuffer,
    }
 
    assert(pool->ts.heap);
+   if (!kk_arm_graphics_timestamp_fence(cmd))
+      return;
    uint32_t count = kk_mv_query_count(cmd);
    enum mtl_render_stages mtl_stage =
       kk_pipeline_stages_to_mtl_render_stage(stage);
@@ -448,6 +469,11 @@ kk_CmdWriteTimestamp2(VkCommandBuffer commandBuffer,
                                  query);
    } else {
       kk_cmd_barrier(cmd, after, MTL_STAGE_DISPATCH);
+      if (cmd->graphics_timestamp.signaled && (after & MTL_STAGES_ALL_RENDER_ENCODER)) {
+         /* A compute timestamp can otherwise pass an earlier render encoder. */
+         mtl_wait_for_fence(cs_get_compute(cmd), cmd->graphics_timestamp.fence,
+                            MTL_STAGE_DISPATCH | MTL_STAGE_BLIT);
+      }
       /* compute encoder active or nothing active. If the latter, the write will
        * create a new compute encoder.  The timestamp write needs compute work
        * in the encoder to trigger it.  Rewrite the low half of the sentinel the

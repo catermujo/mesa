@@ -281,6 +281,11 @@ struct kk_cmd_buffer {
       enum mtl_stages needs_consumer_barrier[10];
       enum mtl_stages chained_stages[10];
    } barrier;
+   struct {
+      mtl_fence *fence;
+      bool enabled;
+      bool signaled;
+   } graphics_timestamp;
 };
 
 VK_DEFINE_HANDLE_CASTS(kk_cmd_buffer, vk.base, VkCommandBuffer,
